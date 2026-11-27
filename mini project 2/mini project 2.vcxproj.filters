@@ -23,5 +23,11 @@
     <ClInclude Include="piece_logic.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="line_clear.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="side_panel.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

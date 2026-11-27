@@ -142,7 +142,9 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="line_clear.h" />
     <ClCompile Include="mini prject 2.cpp" />
+    <ClInclude Include="side_panel.h" />
     <ClInclude Include="piece_logic.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

@@ -1,28 +1,42 @@
 #pragma once
+#include <SFML/Graphics.hpp>
 #include <cstdlib>
+using namespace std;
 
-// Task 3: Randomly select a piece (0-6) and its starting rotation (0-3)
-void spawnNewPiece(int& currentPiece, int& currentRotation, int& pieceX, int& pieceY, int cols) {
-    currentPiece = rand() % 7;
-    currentRotation = rand() % 4;
-    pieceX = (cols / 2) - 2;
-    pieceY = 0;
+const int P_ROWS = 20;
+const int P_COLS = 10;
+const int P_COUNT = 7;
+const int P_BOX = 4;
+const int P_COLORS = 8;
+
+int currentPiece = 0;
+char currentShape[P_BOX][P_BOX];
+int pieceRow = 0;
+int pieceCol = 3;
+int fallTimer = 0;
+
+void spawnPiece(int p, char pieces[P_COUNT][P_BOX][P_BOX]) {
+    currentPiece = p;
+    pieceRow = 0;
+    pieceCol = 3;
+    for (int r = 0; r < P_BOX; r++) {
+        for (int c = 0; c < P_BOX; c++) {
+            currentShape[r][c] = pieces[p][r][c];
+        }
+    }
 }
 
-// Task 3: Check if a piece can move/rotate to (testX, testY) with testRotation
-bool canMove(int board[20][10], char pieces[7][4][4][4], int rows, int cols,
-    int pieceIdx, int testRotation, int testX, int testY) {
-    for (int r = 0; r < 4; r++) {
-        for (int c = 0; c < 4; c++) {
-            char cellChar = pieces[pieceIdx][testRotation][r][c];
-            if (cellChar != '.' && cellChar != '0') {
-                int boardX = testX + c;
-                int boardY = testY + r;
+bool canPlace(char shape[P_BOX][P_BOX], int targetRow, int targetCol, int board[P_ROWS][P_COLS]) {
+    for (int r = 0; r < P_BOX; r++) {
+        for (int c = 0; c < P_BOX; c++) {
+            if (shape[r][c] == '#') {
+                int boardR = targetRow + r;
+                int boardC = targetCol + c;
 
-                if (boardX < 0 || boardX >= cols || boardY >= rows) {
+                if (boardC < 0 || boardC >= P_COLS || boardR >= P_ROWS) {
                     return false;
                 }
-                if (boardY >= 0 && board[boardY][boardX] != 0) {
+                if (boardR >= 0 && board[boardR][boardC] != 0) {
                     return false;
                 }
             }
@@ -31,54 +45,48 @@ bool canMove(int board[20][10], char pieces[7][4][4][4], int rows, int cols,
     return true;
 }
 
-// Task 4: Lock the active piece permanently onto the board
-void lockPiece(int board[20][10], char pieces[7][4][4][4], int rows, int cols,
-    int pieceIdx, int rotation, int pieceX, int pieceY) {
-    for (int r = 0; r < 4; r++) {
-        for (int c = 0; c < 4; c++) {
-            char cellChar = pieces[pieceIdx][rotation][r][c];
-            if (cellChar != '.' && cellChar != '0') {
-                int boardX = pieceX + c;
-                int boardY = pieceY + r;
-                if (boardY >= 0 && boardY < rows && boardX >= 0 && boardX < cols) {
-                    board[boardY][boardX] = pieceIdx + 1;
-                }
+void rotatePiece(int board[P_ROWS][P_COLS]) {
+    char temp[P_BOX][P_BOX];
+    for (int r = 0; r < P_BOX; r++) {
+        for (int c = 0; c < P_BOX; c++) {
+            temp[r][c] = currentShape[3 - c][r];
+        }
+    }
+
+    if (canPlace(temp, pieceRow, pieceCol, board)) {
+        for (int r = 0; r < P_BOX; r++) {
+            for (int c = 0; c < P_BOX; c++) {
+                currentShape[r][c] = temp[r][c];
             }
         }
     }
 }
 
-// Task 4: Clear full horizontal rows, shift upper rows down, and update score
-int clearFullLines(int board[20][10], int rows, int cols, int& score) {
-    int linesCleared = 0;
+void handlePieceKeys(sf::Keyboard::Key code, int board[P_ROWS][P_COLS], char pieces[P_COUNT][P_BOX][P_BOX]) {
+    if (code == sf::Keyboard::Key::Left || code == sf::Keyboard::Key::A) {
+        if (canPlace(currentShape, pieceRow, pieceCol - 1, board)) pieceCol--;
+    }
+    if (code == sf::Keyboard::Key::Right || code == sf::Keyboard::Key::D) {
+        if (canPlace(currentShape, pieceRow, pieceCol + 1, board)) pieceCol++;
+    }
+    if (code == sf::Keyboard::Key::Down || code == sf::Keyboard::Key::S) {
+        if (canPlace(currentShape, pieceRow + 1, pieceCol, board)) pieceRow++;
+    }
+    if (code == sf::Keyboard::Key::Up || code == sf::Keyboard::Key::W) {
+        rotatePiece(board);
+    }
+}
 
-    for (int r = rows - 1; r >= 0; r--) {
-        bool isFull = true;
-        for (int c = 0; c < cols; c++) {
-            if (board[r][c] == 0) {
-                isFull = false;
-                break;
-            }
-        }
+void drawActivePiece(sf::RenderWindow& window, sf::Color colors[P_COLORS], float boardX, float boardY, float cell) {
+    sf::RectangleShape block({ cell - 2, cell - 2 });
+    block.setFillColor(colors[currentPiece + 1]);
 
-        if (isFull) {
-            linesCleared++;
-            for (int above = r; above > 0; above--) {
-                for (int c = 0; c < cols; c++) {
-                    board[above][c] = board[above - 1][c];
-                }
+    for (int r = 0; r < P_BOX; r++) {
+        for (int c = 0; c < P_BOX; c++) {
+            if (currentShape[r][c] == '#') {
+                block.setPosition({ boardX + (pieceCol + c) * cell + 1, boardY + (pieceRow + r) * cell + 1 });
+                window.draw(block);
             }
-            for (int c = 0; c < cols; c++) {
-                board[0][c] = 0;
-            }
-            r++;
         }
     }
-
-    if (linesCleared == 1) score += 100;
-    else if (linesCleared == 2) score += 300;
-    else if (linesCleared == 3) score += 500;
-    else if (linesCleared >= 4) score += 800;
-
-    return linesCleared;
 }
