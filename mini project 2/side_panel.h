@@ -1,18 +1,14 @@
 #pragma once
 #include <SFML/Graphics.hpp>
 #include <string>
+#include "piece_logic.h"
 using namespace std;
-
-const int F6_COUNT = 7;
-const int F6_BOX = 4;
-const int F6_COLORS = 8;
 
 int score = 0;
 int linesCleared = 0;
 int level = 1;
 int fallDelay = 30;
 int nextPiece = 0;
-bool isGameOver = false;
 
 void updateLevelAndSpeed() {
     level = (linesCleared / 10) + 1;
@@ -29,30 +25,36 @@ void drawPanelText(sf::RenderWindow& window, sf::Font& font, string label, float
     window.draw(text);
 }
 
-void drawSidePanel(sf::RenderWindow& window, sf::Font& font, char pieces[F6_COUNT][F6_BOX][F6_BOX], sf::Color colors[F6_COLORS]) {
-    drawPanelText(window, font, "SCORE", 350.f, 30.f, 20, sf::Color::Cyan);
-    drawPanelText(window, font, to_string(score), 350.f, 60.f, 24);
+void drawMiniPiece(sf::RenderWindow& window, int pieceIndex, char pieces[NUM_PIECES][BOX_SIZE][BOX_SIZE], sf::Color colors[NUM_COLORS], float startX, float startY) {
+    if (pieceIndex < 0 || pieceIndex >= NUM_PIECES) return;
 
-    drawPanelText(window, font, "LINES", 350.f, 120.f, 20, sf::Color::Cyan);
-    drawPanelText(window, font, to_string(linesCleared), 350.f, 150.f, 24);
-
-    drawPanelText(window, font, "LEVEL", 350.f, 210.f, 20, sf::Color::Cyan);
-    drawPanelText(window, font, to_string(level), 350.f, 240.f, 24);
-
-    drawPanelText(window, font, "NEXT", 350.f, 310.f, 20, sf::Color::Cyan);
-
-    sf::RectangleShape mini({ 23.f, 23.f });
-    mini.setFillColor(colors[nextPiece + 1]);
-    for (int r = 0; r < F6_BOX; r++) {
-        for (int c = 0; c < F6_BOX; c++) {
-            if (pieces[nextPiece][r][c] == '#') {
-                mini.setPosition({ 350.f + c * 25.f, 350.f + r * 25.f });
+    sf::RectangleShape mini({ 20.f, 20.f });
+    mini.setFillColor(colors[pieceIndex + 1]);
+    for (int r = 0; r < BOX_SIZE; r++) {
+        for (int c = 0; c < BOX_SIZE; c++) {
+            if (pieces[pieceIndex][r][c] == '#') {
+                mini.setPosition({ startX + c * 22.f, startY + r * 22.f });
                 window.draw(mini);
             }
         }
     }
+}
 
-    if (isGameOver) {
-        drawPanelText(window, font, "GAME OVER", 345.f, 500.f, 24, sf::Color::Red);
-    }
+void drawSidePanel(sf::RenderWindow& window, sf::Font& font, char pieces[NUM_PIECES][BOX_SIZE][BOX_SIZE], sf::Color colors[NUM_COLORS]) {
+    drawPanelText(window, font, "SCORE", 350.f, 20.f, 18, sf::Color::Cyan);
+    drawPanelText(window, font, to_string(score), 350.f, 45.f, 22);
+
+    drawPanelText(window, font, "LINES", 350.f, 95.f, 18, sf::Color::Cyan);
+    drawPanelText(window, font, to_string(linesCleared), 350.f, 120.f, 22);
+
+    drawPanelText(window, font, "LEVEL", 350.f, 170.f, 18, sf::Color::Cyan);
+    drawPanelText(window, font, to_string(level), 350.f, 195.f, 22);
+
+    drawPanelText(window, font, "NEXT", 350.f, 250.f, 18, sf::Color::Cyan);
+    drawMiniPiece(window, nextPiece, pieces, colors, 350.f, 280.f);
+
+    drawPanelText(window, font, "HOLD [C]", 350.f, 390.f, 18, sf::Color::Cyan);
+    drawMiniPiece(window, holdPiece, pieces, colors, 350.f, 420.f);
+
+    drawPanelText(window, font, "[Esc] Save & Menu", 345.f, 560.f, 15, sf::Color(180, 180, 200));
 }

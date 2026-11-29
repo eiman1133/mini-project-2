@@ -1,24 +1,84 @@
 #pragma once
 #include <SFML/Graphics.hpp>
+#include <fstream>
 #include <string>
+#include "piece_logic.h"
+#include "side_panel.h"
 using namespace std;
 
-const int S_ROWS = 20;
-const int S_COLS = 10;
+// Feature 7: Named constants for game states
+const int MENU = 0;
+const int PLAYING = 1;
+const int GAME_OVER = 2;
 
-// Task 7: Game States
-const int STATE_MENU = 0;
-const int STATE_PLAYING = 1;
-const int STATE_GAME_OVER = 2;
+int gameState = MENU;
+string menuStatusMsg = "";
 
-int gameState = STATE_MENU;
-int menuSelection = 0; // 0 = New Game, 1 = Continue, 2 = Exit
-string menuMessage = "";
+// Feature 8: Empty savegame.txt when game finishes
+void clearSavedGame() {
+    ofstream fout("savegame.txt");
+    fout.close();
+}
 
-// Reset board and stats when starting a New Game
-void startNewGame(int board[S_ROWS][S_COLS], int& score, int& linesCleared, int& level, int& fallDelay, bool& isGameOver) {
-    for (int r = 0; r < S_ROWS; r++) {
-        for (int c = 0; c < S_COLS; c++) {
+// Feature 8: Save score, lines, level, nextPiece, and 20x10 board (exact 22-line format)
+void saveGame(int board[ROWS][COLS]) {
+    ofstream fout("savegame.txt");
+    fout << score << " " << linesCleared << " " << level << "\n";
+    fout << nextPiece << "\n";
+    for (int r = 0; r < ROWS; r++) {
+        for (int c = 0; c < COLS; c++) {
+            fout << board[r][c];
+            if (c < COLS - 1) fout << " ";
+        }
+        fout << "\n";
+    }
+    fout.close();
+}
+
+// Feature 8: Load saved game; saved nextPiece starts falling and a new nextPiece is chosen
+bool loadGame(int board[ROWS][COLS], char pieces[NUM_PIECES][BOX_SIZE][BOX_SIZE]) {
+    ifstream fin("savegame.txt");
+    if (!fin) return false;
+
+    int savedScore, savedLines, savedLevel, savedNext;
+    if (!(fin >> savedScore >> savedLines >> savedLevel >> savedNext)) {
+        fin.close();
+        return false;
+    }
+
+    int tempBoard[ROWS][COLS];
+    for (int r = 0; r < ROWS; r++) {
+        for (int c = 0; c < COLS; c++) {
+            if (!(fin >> tempBoard[r][c])) {
+                fin.close();
+                return false;
+            }
+        }
+    }
+    fin.close();
+
+    score = savedScore;
+    linesCleared = savedLines;
+    level = savedLevel;
+    fallDelay = 30 - (level - 1) * 5;
+    if (fallDelay < 5) fallDelay = 5;
+
+    for (int r = 0; r < ROWS; r++) {
+        for (int c = 0; c < COLS; c++) {
+            board[r][c] = tempBoard[r][c];
+        }
+    }
+
+    holdPiece = -1;
+    spawnPiece(savedNext, pieces);
+    nextPiece = rand() % NUM_PIECES;
+    return true;
+}
+
+// Feature 7: Start fresh game
+void startNewGame(int board[ROWS][COLS], char pieces[NUM_PIECES][BOX_SIZE][BOX_SIZE]) {
+    for (int r = 0; r < ROWS; r++) {
+        for (int c = 0; c < COLS; c++) {
             board[r][c] = 0;
         }
     }
@@ -26,37 +86,31 @@ void startNewGame(int board[S_ROWS][S_COLS], int& score, int& linesCleared, int&
     linesCleared = 0;
     level = 1;
     fallDelay = 30;
-    isGameOver = false;
-    menuMessage = "";
+    holdPiece = -1;
+    menuStatusMsg = "";
+    spawnPiece(rand() % NUM_PIECES, pieces);
+    nextPiece = rand() % NUM_PIECES;
 }
 
-// Helper to draw menu text
-void drawMenuLabel(sf::RenderWindow& window, sf::Font& font, string str, float x, float y, int size, sf::Color col = sf::Color::White) {
-    sf::Text text(font, str, size);
-    text.setFillColor(col);
-    text.setPosition({ x, y });
-    window.draw(text);
-}
+void drawMenuScreen(sf::RenderWindow& window, sf::Font& font) {
+    window.clear(sf::Color(15, 15, 30));
+    drawPanelText(window, font, "TETRIS", 175.f, 90.f, 48, sf::Color::Cyan);
+    drawPanelText(window, font, " New Game", 165.f, 230.f, 24, sf::Color::White);
+    drawPanelText(window, font, " Continue", 165.f, 285.f, 24, sf::Color::Green);
+    drawPanelText(window, font, " Exit", 165.f, 340.f, 24, sf::Color(200, 200, 200));
 
-// Task 7: Draw Main Menu Screen
-void drawMainMenu(sf::RenderWindow& window, sf::Font& font) {
-    drawMenuLabel(window, font, "TETRIS", 175.f, 90.f, 48, sf::Color::Cyan);
-
-    string options = { "New Game", "Continue", "Exit" };
-    for (int i = 0; i < 3; i++) {
-        sf::Color color = (menuSelection == i) ? sf::Color::Yellow : sf::Color::White;
-        string arrow = (menuSelection == i) ? "> " : "  ";
-        drawMenuLabel(window, font, arrow + options[i], 165.f, 230.f + i * 55.f, 28, color);
+    if (!menuStatusMsg.empty()) {
+        drawPanelText(window, font, menuStatusMsg, 175.f, 420.f, 22, sf::Color::Yellow);
     }
-
-    if (menuMessage != "") {
-        drawMenuLabel(window, font, menuMessage, 165.f, 430.f, 22, sf::Color::Red);
-    }
+    window.display();
 }
 
-// Task 7: Draw Game Over Screen
-void drawGameOverScreen(sf::RenderWindow& window, sf::Font& font, int finalScore) {
-    drawMenuLabel(window, font, "GAME OVER", 125.f, 180.f, 44, sf::Color::Red);
-    drawMenuLabel(window, font, "Final Score: " + to_string(finalScore), 155.f, 270.f, 26, sf::Color::White);
-    drawMenuLabel(window, font, "Press ENTER for Menu", 135.f, 350.f, 22, sf::Color::Yellow);
-}#pragma once
+void drawGameOverScreen(sf::RenderWindow& window, sf::Font& font) {
+    sf::RectangleShape overlay({ 520.f, 640.f });
+    overlay.setFillColor(sf::Color(15, 15, 30, 220));
+    window.draw(overlay);
+
+    drawPanelText(window, font, "GAME OVER", 130.f, 180.f, 44, sf::Color::Red);
+    drawPanelText(window, font, "Final Score: " + to_string(score), 160.f, 265.f, 24, sf::Color::White);
+    drawPanelText(window, font, "Press Enter for Main Menu", 120.f, 340.f, 22, sf::Color::Cyan);
+}

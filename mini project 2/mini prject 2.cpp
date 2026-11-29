@@ -8,14 +8,9 @@
 #include "game_states.h"
 using namespace std;
 
-const int ROWS = 20;
-const int COLS = 10;
 const float CELL = 30.f;
 const float BOARD_X = 20.f;
 const float BOARD_Y = 20.f;
-const int NUM_PIECES = 7;
-const int BOX_SIZE = 4;
-const int NUM_COLORS = 8;
 
 int board[ROWS][COLS] = { 0 };
 char pieces[NUM_PIECES][BOX_SIZE][BOX_SIZE];
@@ -31,18 +26,24 @@ sf::Color colors[NUM_COLORS] = {
     sf::Color(255, 150, 0)   // 7: L
 };
 
+// Feature 2: Load the 7 pieces from pieces.txt (shows error if missing)
 bool loadPieces() {
     ifstream fin("pieces.txt");
     if (!fin) {
-        cout << "Error: pieces.txt not found!" << endl;
+        cout << "Error: pieces.txt is missing!" << endl;
         return false;
     }
-    int count;
+
+    int count = 0;
     fin >> count;
     for (int p = 0; p < NUM_PIECES; p++) {
         for (int r = 0; r < BOX_SIZE; r++) {
             for (int c = 0; c < BOX_SIZE; c++) {
-                fin >> pieces[p][r][c];
+                if (!(fin >> pieces[p][r][c])) {
+                    cout << "Error: pieces.txt is incomplete or corrupted!" << endl;
+                    fin.close();
+                    return false;
+                }
             }
         }
     }
@@ -50,7 +51,7 @@ bool loadPieces() {
     return true;
 }
 
-void lockClearAndSpawn() {
+void lockPiece() {
     for (int r = 0; r < BOX_SIZE; r++) {
         for (int c = 0; c < BOX_SIZE; c++) {
             if (currentShape[r][c] == '#') {
@@ -65,8 +66,8 @@ void lockClearAndSpawn() {
     nextPiece = rand() % NUM_PIECES;
 
     if (!canPlace(currentShape, pieceRow, pieceCol, board)) {
-        isGameOver = true;
-        gameState = STATE_GAME_OVER;
+        clearSavedGame();
+        gameState = GAME_OVER;
     }
 }
 
@@ -77,96 +78,123 @@ void handleInput(sf::RenderWindow& window) {
         }
 
         if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
-            if (gameState == STATE_MENU) {
-                if (key->code == sf::Keyboard::Key::Up || key->code == sf::Keyboard::Key::W) {
-                    menuSelection = (menuSelection + 2) % 3;
+            switch (gameState) {
+            case MENU:
+                if (key->code == sf::Keyboard::Key::Num1) {
+                    startNewGame(board, pieces);
+                    gameState = PLAYING;
                 }
-                else if (key->code == sf::Keyboard::Key::Down || key->code == sf::Keyboard::Key::S) {
-                    menuSelection = (menuSelection + 1) % 3;
-                }
-                else if (key->code == sf::Keyboard::Key::Enter) {
-                    if (menuSelection == 0) { // New Game
-                        startNewGame(board, score, linesCleared, level, fallDelay, isGameOver);
-                        spawnPiece(rand() % NUM_PIECES, pieces);
-                        nextPiece = rand() % NUM_PIECES;
-                        gameState = STATE_PLAYING;
+                else if (key->code == sf::Keyboard::Key::Num2) {
+                    if (loadGame(board, pieces)) {
+                        menuStatusMsg = "";
+                        gameState = PLAYING;
                     }
-                    else if (menuSelection == 1) { // Continue (Task 8 placeholder)
-                        menuMessage = "No saved game";
-                    }
-                    else if (menuSelection == 2) { // Exit
-                        window.close();
+                    else {
+                        menuStatusMsg = "No saved game";
                     }
                 }
-            }
-            else if (gameState == STATE_PLAYING) {
-                if (key->code == sf::Keyboard::Key::Space) {
+                else if (key->code == sf::Keyboard::Key::Num3) {
+                    window.close();
+                }
+                break;
+
+            case PLAYING:
+                if (key->code == sf::Keyboard::Key::Escape) {
+                    saveGame(board);
+                    menuStatusMsg = "";
+                    gameState = MENU;
+                }
+                else if (key->code == sf::Keyboard::Key::Space) {
                     while (canPlace(currentShape, pieceRow + 1, pieceCol, board)) {
                         pieceRow++;
                     }
-                    lockClearAndSpawn();
+                    lockPiece();
                 }
                 else {
-                    handlePieceKeys(key->code, board, pieces);
+                    handlePieceKeys(key->code, board, pieces, nextPiece);
                 }
-            }
-            else if (gameState == STATE_GAME_OVER) {
+                break;
+
+            case GAME_OVER:
                 if (key->code == sf::Keyboard::Key::Enter) {
-                    gameState = STATE_MENU;
+                    menuStatusMsg = "";
+                    gameState = MENU;
                 }
+                break;
             }
         }
     }
 }
 
 void updateGame() {
-    if (gameState != STATE_PLAYING) return;
+    switch (gameState) {
+    case MENU:
+        break;
 
-    fallTimer++;
-    if (fallTimer >= fallDelay) {
-        fallTimer = 0;
-        if (canPlace(currentShape, pieceRow + 1, pieceCol, board)) {
-            pieceRow++;
+    case PLAYING:
+        fallTimer++;
+        if (fallTimer >= fallDelay) {
+            fallTimer = 0;
+            if (canPlace(currentShape, pieceRow + 1, pieceCol, board)) {
+                pieceRow++;
+            }
+            else {
+                lockPiece();
+            }
         }
-        else {
-            lockClearAndSpawn();
+        break;
+
+    case GAME_OVER:
+        break;
+    }
+}
+
+void drawBoard(sf::RenderWindow& window) {
+    sf::RectangleShape cell({ CELL - 2, CELL - 2 });
+    for (int r = 0; r < ROWS; r++) {
+        for (int c = 0; c < COLS; c++) {
+            cell.setFillColor(colors[board[r][c]]);
+            cell.setPosition({ BOARD_X + c * CELL + 1, BOARD_Y + r * CELL + 1 });
+            window.draw(cell);
         }
     }
 }
 
 void drawGame(sf::RenderWindow& window, sf::Font& font) {
-    window.clear(sf::Color(15, 15, 30));
+    switch (gameState) {
+    case MENU:
+        drawMenuScreen(window, font);
+        break;
 
-    if (gameState == STATE_MENU) {
-        drawMainMenu(window, font);
-    }
-    else if (gameState == STATE_PLAYING) {
-        sf::RectangleShape cell({ CELL - 2, CELL - 2 });
-        for (int r = 0; r < ROWS; r++) {
-            for (int c = 0; c < COLS; c++) {
-                cell.setFillColor(colors[board[r][c]]);
-                cell.setPosition({ BOARD_X + c * CELL + 1, BOARD_Y + r * CELL + 1 });
-                window.draw(cell);
-            }
-        }
+    case PLAYING:
+        window.clear(sf::Color(15, 15, 30));
+        drawBoard(window);
+        drawShadowPiece(window, board, colors, BOARD_X, BOARD_Y, CELL);
         drawActivePiece(window, colors, BOARD_X, BOARD_Y, CELL);
         drawSidePanel(window, font, pieces, colors);
-    }
-    else if (gameState == STATE_GAME_OVER) {
-        drawGameOverScreen(window, font, score);
-    }
+        window.display();
+        break;
 
-    window.display();
+    case GAME_OVER:
+        window.clear(sf::Color(15, 15, 30));
+        drawBoard(window);
+        drawSidePanel(window, font, pieces, colors);
+        drawGameOverScreen(window, font);
+        window.display();
+        break;
+    }
 }
 
 int main() {
     srand(static_cast<unsigned>(time(0)));
-    if (!loadPieces()) return 1;
+
+    if (!loadPieces()) {
+        return 1;
+    }
 
     sf::Font font;
     if (!font.openFromFile("arial.ttf")) {
-        cout << "Error: arial.ttf not found!" << endl;
-        return 1;
+        font.openFromFile("C:\\Windows\\Fonts\\arial.ttf");
     }
 
     sf::RenderWindow window(sf::VideoMode({ 520, 640 }), "Tetris");
