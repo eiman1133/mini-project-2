@@ -5,9 +5,9 @@
 #include "piece_logic.h"
 #include "line_clear.h"
 #include "side_panel.h"
+#include "game_states.h"
 using namespace std;
 
-// Feature 1 & 2 Constants
 const int ROWS = 20;
 const int COLS = 10;
 const float CELL = 30.f;
@@ -31,19 +31,43 @@ sf::Color colors[NUM_COLORS] = {
     sf::Color(255, 150, 0)   // 7: L
 };
 
-// Feature 2: Load the 7 pieces from pieces.txt
-bool loadPieces() {
-    ifstream fin("pieces.txt");
-    if (!fin) {
-        cout << "Error: pieces.txt not found!" << endl;
-        return false;
-    }
-    int count;
-    fin >> count;
+void setDefaultPieces() {
+    const char defaultShapes[NUM_PIECES][BOX_SIZE][BOX_SIZE + 1] = {
+        { "....", "####", "....", "...." },
+        { "....", ".##.", ".##.", "...." },
+        { "....", ".#..", "###.", "...." },
+        { "....", ".##.", "##..", "...." },
+        { "....", "##..", ".##.", "...." },
+        { "....", "#...", "###.", "...." },
+        { "....", "..#.", "###.", "...." }
+    };
+
     for (int p = 0; p < NUM_PIECES; p++) {
         for (int r = 0; r < BOX_SIZE; r++) {
             for (int c = 0; c < BOX_SIZE; c++) {
-                fin >> pieces[p][r][c];
+                pieces[p][r][c] = defaultShapes[p][r][c];
+            }
+        }
+    }
+}
+
+bool loadPieces() {
+    setDefaultPieces();
+    ifstream fin("pieces.txt");
+    if (!fin) return true;
+
+    int count = 0;
+    if (!(fin >> count) || count != NUM_PIECES) return true;
+
+    for (int p = 0; p < NUM_PIECES; p++) {
+        for (int r = 0; r < BOX_SIZE; r++) {
+            for (int c = 0; c < BOX_SIZE; c++) {
+                char ch;
+                if (!(fin >> ch)) {
+                    setDefaultPieces();
+                    return true;
+                }
+                pieces[p][r][c] = ch;
             }
         }
     }
@@ -59,7 +83,6 @@ void lockClearAndSpawn() {
             }
         }
     }
-
     score += clearFullLines(board, linesCleared);
     updateLevelAndSpeed();
     spawnPiece(nextPiece, pieces);
@@ -67,6 +90,9 @@ void lockClearAndSpawn() {
 
     if (!canPlace(currentShape, pieceRow, pieceCol, board)) {
         isGameOver = true;
+        gameState = 3;
+        saveHighScore(score);
+        deleteSavedGame();
     }
 }
 
@@ -76,9 +102,26 @@ void handleInput(sf::RenderWindow& window) {
             window.close();
         }
 
-        if (!isGameOver) {
-            if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
-                if (key->code == sf::Keyboard::Key::Space) {
+        if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
+            if (gameState == 0) {
+                if (key->code == sf::Keyboard::Key::Num1) {
+                    resetNewGame(board, pieces);
+                    gameState = 1;
+                }
+                else if (key->code == sf::Keyboard::Key::Num2 && hasSavedGame()) {
+                    if (loadSavedGame(board)) {
+                        gameState = 1;
+                    }
+                }
+                else if (key->code == sf::Keyboard::Key::Escape) {
+                    window.close();
+                }
+            }
+            else if (gameState == 1) {
+                if (key->code == sf::Keyboard::Key::P) {
+                    gameState = 2;
+                }
+                else if (key->code == sf::Keyboard::Key::Space) {
                     while (canPlace(currentShape, pieceRow + 1, pieceCol, board)) {
                         pieceRow++;
                     }
@@ -88,12 +131,36 @@ void handleInput(sf::RenderWindow& window) {
                     handlePieceKeys(key->code, board, pieces);
                 }
             }
+            else if (gameState == 2) {
+                if (key->code == sf::Keyboard::Key::P) {
+                    gameState = 1;
+                }
+                else if (key->code == sf::Keyboard::Key::S) {
+                    saveCurrentGame(board);
+                    loadHighScores();
+                    gameState = 0;
+                }
+                else if (key->code == sf::Keyboard::Key::Q) {
+                    loadHighScores();
+                    gameState = 0;
+                }
+            }
+            else if (gameState == 3) {
+                if (key->code == sf::Keyboard::Key::R) {
+                    resetNewGame(board, pieces);
+                    gameState = 1;
+                }
+                else if (key->code == sf::Keyboard::Key::M) {
+                    loadHighScores();
+                    gameState = 0;
+                }
+            }
         }
     }
 }
 
 void updateGame() {
-    if (isGameOver) return;
+    if (gameState != 1 || isGameOver) return;
 
     fallTimer++;
     if (fallTimer >= fallDelay) {
@@ -122,17 +189,21 @@ void drawGame(sf::RenderWindow& window, sf::Font& font) {
     drawActivePiece(window, colors, BOARD_X, BOARD_Y, CELL);
     drawSidePanel(window, font, pieces, colors);
 
+    if (gameState != 1) {
+        drawMenuOverlay(window, font);
+    }
+
     window.display();
 }
 
 int main() {
     srand(static_cast<unsigned>(time(0)));
-    if (!loadPieces()) return 1;
+    loadPieces();
+    loadHighScores();
 
     sf::Font font;
     if (!font.openFromFile("arial.ttf")) {
-        cout << "Error: arial.ttf not found! Copy it from C:\\Windows\\Fonts" << endl;
-        return 1;
+        font.openFromFile("C:\\Windows\\Fonts\\arial.ttf");
     }
 
     spawnPiece(rand() % NUM_PIECES, pieces);
