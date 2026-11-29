@@ -29,5 +29,8 @@
     <ClInclude Include="side_panel.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="game_states.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

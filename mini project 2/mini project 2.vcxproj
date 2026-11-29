@@ -142,6 +142,7 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="game_states.h" />
     <ClInclude Include="line_clear.h" />
     <ClCompile Include="mini prject 2.cpp" />
     <ClInclude Include="side_panel.h" />
