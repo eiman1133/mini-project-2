@@ -1,9 +1,13 @@
 #include <SFML/Graphics.hpp>
 #include <iostream>
 #include <fstream>
+#include <ctime>
+#include "piece_logic.h"
+#include "line_clear.h"
+#include "side_panel.h"
 using namespace std;
 
-// 1. Constants
+// Feature 1 & 2 Constants
 const int ROWS = 20;
 const int COLS = 10;
 const float CELL = 30.f;
@@ -13,11 +17,9 @@ const int NUM_PIECES = 7;
 const int BOX_SIZE = 4;
 const int NUM_COLORS = 8;
 
-// 2. Game Data
 int board[ROWS][COLS] = { 0 };
 char pieces[NUM_PIECES][BOX_SIZE][BOX_SIZE];
 
-// 8 SFML Colors
 sf::Color colors[NUM_COLORS] = {
     sf::Color(25, 25, 45),   // 0: empty
     sf::Color::Cyan,         // 1: I
@@ -29,17 +31,15 @@ sf::Color colors[NUM_COLORS] = {
     sf::Color(255, 150, 0)   // 7: L
 };
 
-// Load the 7 pieces from pieces.txt
+// Feature 2: Load the 7 pieces from pieces.txt
 bool loadPieces() {
     ifstream fin("pieces.txt");
     if (!fin) {
         cout << "Error: pieces.txt not found!" << endl;
         return false;
     }
-
     int count;
     fin >> count;
-
     for (int p = 0; p < NUM_PIECES; p++) {
         for (int r = 0; r < BOX_SIZE; r++) {
             for (int c = 0; c < BOX_SIZE; c++) {
@@ -51,42 +51,92 @@ bool loadPieces() {
     return true;
 }
 
-// Input
+void lockClearAndSpawn() {
+    for (int r = 0; r < BOX_SIZE; r++) {
+        for (int c = 0; c < BOX_SIZE; c++) {
+            if (currentShape[r][c] == '#') {
+                board[pieceRow + r][pieceCol + c] = currentPiece + 1;
+            }
+        }
+    }
+
+    score += clearFullLines(board, linesCleared);
+    updateLevelAndSpeed();
+    spawnPiece(nextPiece, pieces);
+    nextPiece = rand() % NUM_PIECES;
+
+    if (!canPlace(currentShape, pieceRow, pieceCol, board)) {
+        isGameOver = true;
+    }
+}
+
 void handleInput(sf::RenderWindow& window) {
     while (const std::optional event = window.pollEvent()) {
         if (event->is<sf::Event::Closed>()) {
             window.close();
         }
+
+        if (!isGameOver) {
+            if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
+                if (key->code == sf::Keyboard::Key::Space) {
+                    while (canPlace(currentShape, pieceRow + 1, pieceCol, board)) {
+                        pieceRow++;
+                    }
+                    lockClearAndSpawn();
+                }
+                else {
+                    handlePieceKeys(key->code, board, pieces);
+                }
+            }
+        }
     }
 }
 
-// Update
 void updateGame() {
+    if (isGameOver) return;
+
+    fallTimer++;
+    if (fallTimer >= fallDelay) {
+        fallTimer = 0;
+        if (canPlace(currentShape, pieceRow + 1, pieceCol, board)) {
+            pieceRow++;
+        }
+        else {
+            lockClearAndSpawn();
+        }
+    }
 }
 
-// Draw the 20x10 board
-void drawGame(sf::RenderWindow& window) {
+void drawGame(sf::RenderWindow& window, sf::Font& font) {
     window.clear(sf::Color(15, 15, 30));
 
     sf::RectangleShape cell({ CELL - 2, CELL - 2 });
-
     for (int r = 0; r < ROWS; r++) {
         for (int c = 0; c < COLS; c++) {
-            int colorIndex = board[r][c];
-            cell.setFillColor(colors[colorIndex]);
+            cell.setFillColor(colors[board[r][c]]);
             cell.setPosition({ BOARD_X + c * CELL + 1, BOARD_Y + r * CELL + 1 });
             window.draw(cell);
         }
     }
 
+    drawActivePiece(window, colors, BOARD_X, BOARD_Y, CELL);
+    drawSidePanel(window, font, pieces, colors);
+
     window.display();
 }
 
-// Main Window and Game Loop
 int main() {
-    if (!loadPieces()) {
+    srand(static_cast<unsigned>(time(0)));
+    if (!loadPieces()) return 1;
+
+    sf::Font font;
+    if (!font.openFromFile("arial.ttf")) {
+        cout << "Error: arial.ttf not found! Copy it from C:\\Windows\\Fonts" << endl;
         return 1;
     }
+
+    spawnPiece(rand() % NUM_PIECES, pieces);
+    nextPiece = rand() % NUM_PIECES;
 
     sf::RenderWindow window(sf::VideoMode({ 520, 640 }), "Tetris");
     window.setFramerateLimit(60);
@@ -94,7 +144,7 @@ int main() {
     while (window.isOpen()) {
         handleInput(window);
         updateGame();
-        drawGame(window);
+        drawGame(window, font);
     }
 
     return 0;
